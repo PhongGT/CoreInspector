@@ -1,0 +1,1 @@
+{"name":"CoreInspector.Editor","references":["CoreInspector.Runtime","OdinSerializer"],"includePlatforms":["Editor"]}

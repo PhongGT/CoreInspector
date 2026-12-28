@@ -1,0 +1,9 @@
+{
+  "name": "com.coreinspector.tools",
+  "version": "1.0.0",
+  "displayName": "CoreInspector",
+  "unity": "6000.3",
+  "description": "Inspector attributes, tables, nested collections and asset editing with Odin Serializer.",
+  "dependencies": { "com.unity.modules.imgui": "1.0.0", "com.unity.modules.jsonserialize": "1.0.0", "com.unity.modules.animation": "1.0.0" },
+  "samples": [{ "displayName": "Quick Start", "description": "Create a sample asset with tables and polymorphic effects.", "path": "Samples~/QuickStart" }]
+}
