@@ -14,6 +14,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 // </copyright>
+// Modified by CoreInspector: use Unity 6 prefab membership and root APIs.
 //-----------------------------------------------------------------------
 
 //#define PREFAB_DEBUG
@@ -101,9 +102,6 @@ namespace OdinSerializer
         /// </summary>
         [NonSerialized]
         private static readonly Type SBP_ContentPipelineType = TwoWaySerializationBinder.Default.BindToType("UnityEditor.Build.Pipeline.ContentPipeline");
-
-        [NonSerialized]
-        private static readonly MethodInfo PrefabUtility_IsComponentAddedToPrefabInstance_MethodInfo = typeof(UnityEditor.PrefabUtility).GetMethod("IsComponentAddedToPrefabInstance");
 
         [NonSerialized]
         private static readonly HashSet<UnityEngine.Object> UnityObjectsWaitingForDelayedModificationApply = new HashSet<UnityEngine.Object>(ReferenceEqualityComparer<UnityEngine.Object>.Default);
@@ -871,8 +869,7 @@ namespace OdinSerializer
 
                                 if (data.PrefabModificationsReferencedUnityObjects != null && data.PrefabModificationsReferencedUnityObjects.Count > 0)
                                 {
-                                    //var prefabRoot = UnityEditor.PrefabUtility.FindPrefabRoot(((Component)data.Prefab).gameObject);
-                                    var instanceRoot = UnityEditor.PrefabUtility.FindPrefabRoot(((Component)unityObject).gameObject);
+                                    var instanceRoot = GetPrefabRoot(((Component)unityObject).gameObject);
 
                                     foreach (var reference in data.PrefabModificationsReferencedUnityObjects)
                                     {
@@ -880,32 +877,15 @@ namespace OdinSerializer
                                         if (!(reference is GameObject || reference is Component)) continue;
                                         if (UnityEditor.AssetDatabase.Contains(reference)) continue;
 
-                                        var referencePrefabType = UnityEditor.PrefabUtility.GetPrefabType(reference);
-
-                                        bool mightBeInPrefab = referencePrefabType == UnityEditor.PrefabType.Prefab
-                                                            || referencePrefabType == UnityEditor.PrefabType.PrefabInstance
-                                                            || referencePrefabType == UnityEditor.PrefabType.ModelPrefab
-                                                            || referencePrefabType == UnityEditor.PrefabType.ModelPrefabInstance;
-
-                                        if (!mightBeInPrefab)
-                                        {
-                                            if (PrefabUtility_IsComponentAddedToPrefabInstance_MethodInfo != null)
-                                            {
-                                                if (reference is Component && (bool)PrefabUtility_IsComponentAddedToPrefabInstance_MethodInfo.Invoke(null, new object[] { reference }))
-                                                {
-                                                    mightBeInPrefab = true;
-                                                }
-                                            }
-                                        }
-
-                                        if (!mightBeInPrefab)
+                                        if (!HasPrefabSource(reference) &&
+                                            !(reference is Component && UnityEditor.PrefabUtility.IsAddedComponentOverride(reference)))
                                         {
                                             keep.Add(reference);
                                             continue;
                                         }
 
                                         var gameObject = (GameObject)(reference is GameObject ? reference : (reference as Component).gameObject);
-                                        var referenceRoot = UnityEditor.PrefabUtility.FindPrefabRoot(gameObject);
+                                        var referenceRoot = GetPrefabRoot(gameObject);
 
                                         if (referenceRoot != instanceRoot)
                                         {
@@ -2650,6 +2630,22 @@ namespace OdinSerializer
 
 #if UNITY_EDITOR
 
+        private static bool HasPrefabSource(UnityEngine.Object target)
+        {
+            return UnityEditor.PrefabUtility.IsPartOfAnyPrefab(target) &&
+                   (UnityEditor.PrefabUtility.IsPartOfPrefabAsset(target) ||
+                    !UnityEditor.PrefabUtility.IsPrefabAssetMissing(target));
+        }
+
+        private static GameObject GetPrefabRoot(GameObject target)
+        {
+            // Asset children belong to the asset hierarchy, even for nested prefab assets.
+            if (UnityEditor.PrefabUtility.IsPartOfPrefabAsset(target))
+                return target.transform.root.gameObject;
+
+            return UnityEditor.PrefabUtility.GetOutermostPrefabInstanceRoot(target);
+        }
+
         [UnityEditor.InitializeOnLoad]
         private static class PrefabSelectionTracker
         {
@@ -2670,29 +2666,6 @@ namespace OdinSerializer
                     return selectedPrefabObjects.Contains(obj);
                 }
 
-                //var component = obj as Component;
-
-                //if (object.ReferenceEquals(component, null))
-                //{
-                //    Debug.LogError("A non-component type Unity object (type '" + obj.GetType() + "') is acting like a prefab. What?", obj);
-                //    return false;
-                //}
-
-                //var prefabRoot = UnityEditor.PrefabUtility.FindPrefabRoot(component.gameObject);
-
-                //return prefabRoot != null && PrefabSelectionTracker.SelectedPrefabRoots.Contains(prefabRoot);
-
-                //var selectedObjects = PrefabSelectionTracker.SelectedPrefabRoots;
-
-                //for (int i = 0; i < selectedObjects.Count; i++)
-                //{
-                //    if (object.ReferenceEquals(obj, selectedObjects[i]))
-                //    {
-                //        return true;
-                //    }
-                //}
-
-                //return false;
             }
 
             private static void OnSelectionChanged()
@@ -2702,17 +2675,10 @@ namespace OdinSerializer
                     selectedPrefabObjects.Clear();
 
                     var rootPrefabs = UnityEditor.Selection.objects
-                        .Where(n =>
-                        {
-                            if (!(n is GameObject)) return false;
-
-                            var prefabType = UnityEditor.PrefabUtility.GetPrefabType(n);
-                            return prefabType == UnityEditor.PrefabType.Prefab
-                                || prefabType == UnityEditor.PrefabType.ModelPrefab
-                                || prefabType == UnityEditor.PrefabType.PrefabInstance
-                                || prefabType == UnityEditor.PrefabType.ModelPrefabInstance;
-                        })
-                        .Select(n => UnityEditor.PrefabUtility.FindPrefabRoot((GameObject)n))
+                        .OfType<GameObject>()
+                        .Where(go => go != null && HasPrefabSource(go))
+                        .Select(GetPrefabRoot)
+                        .Where(root => root != null)
                         .Distinct();
 
                     foreach (var root in rootPrefabs)

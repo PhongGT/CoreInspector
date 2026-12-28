@@ -14,6 +14,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 // </copyright>
+// Modified by CoreInspector: use the Unity 6 named build target API.
 //-----------------------------------------------------------------------
 
 #if UNITY_EDITOR
@@ -44,11 +45,8 @@ namespace OdinSerializer.Utilities.Editor
             {
                 var buildGroup = EditorUserBuildSettings.selectedBuildTargetGroup;
 
-#if UNITY_5_6_OR_NEWER
-                var backend = PlayerSettings.GetScriptingBackend(buildGroup);
-#else
-                var backend = (ScriptingImplementation)PlayerSettings.GetPropertyInt("ScriptingBackend", buildGroup);
-#endif
+                var namedTarget = UnityEditor.Build.NamedBuildTarget.FromBuildTargetGroup(buildGroup);
+                var backend = PlayerSettings.GetScriptingBackend(namedTarget);
 
                 if (backend != ScriptingImplementation.Mono2x)
                 {

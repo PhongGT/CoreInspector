@@ -1,6 +1,7 @@
 {
   "name": "com.coreinspector.tools",
   "version": "1.0.0",
+  "license": "Apache-2.0",
   "displayName": "CoreInspector",
   "unity": "6000.3",
   "description": "Inspector attributes, tables, nested collections and asset editing with Odin Serializer.",
